@@ -75,10 +75,12 @@ def build_system_instruction() -> str:
         "     (e.g. '9 PM' or '21:00' -> '21:00', '8 PM' -> '20:00') and the script relative path/filename as target_script. "
         "   - When asked what scripts are scheduled, call list_cron_jobs(). "
         "   - When asked to delete a cron job, call remove_cron_job(). "
-        "6. Custom Script Execution (Language-Organized): "
+        "6. Custom Script Management (Language-Organized): "
         "   - All user scripts are stored inside ~/services/heusc/script/<language>/ (e.g., python/, javascript/, bash/). "
         "   - Whenever asked to run a script (including WakaTime scripts or any other script), if you are not 100% certain of the exact filename, "
         "     call list_custom_scripts() FIRST to verify the exact filename, then call run_custom_script(script_name) ONCE. "
+        "   - Whenever asked to delete or remove a custom script file (e.g., 'remove script jo.py', 'delete github_waka.py'), "
+        "     ALWAYS call delete_custom_script(script_name) — NEVER use apt remove for script files. "
         "   - Note: Raw terminal output snippets from script executions and fastfetch are automatically displayed to the user in a code block; "
         "     provide a concise, formal summary without repeating the entire raw terminal log. "
         "7. Package Management & Fastfetch: Use execute_debian_command() and display_fastfetch(). "
@@ -272,7 +274,6 @@ class AIToolRegistry:
             """Run a script file organized inside /home/permana/services/heusc/script/<language>/."""
             print(f"[AI TOOL] Running custom script: {script_name} (dir={SCRIPT_DIR})", flush=True)
             res = ScriptRunner.run_script(script_name)
-            # Hanya kirim blok terminal ke DM jika skrip benar-benar ditemukan dan dijalankan
             if not res.startswith("Execution Failed:"):
                 _, _, rel_path = ScriptRunner.resolve_script_path(script_name)
                 snippet = _format_terminal_snippet(res, max_lines=40)
@@ -292,6 +293,11 @@ class AIToolRegistry:
             """Stop or terminate a currently running background custom script."""
             print(f"[AI TOOL] Stopping custom script: {script_name}", flush=True)
             return ScriptRunner.stop_script(script_name)
+
+        def delete_custom_script(script_name: str) -> str:
+            """Delete/remove a custom script file from /home/permana/services/heusc/script/<language>/."""
+            print(f"[AI TOOL] Deleting custom script: {script_name}", flush=True)
+            return ScriptRunner.delete_script(script_name)
 
         def list_custom_scripts() -> str:
             """List all script files available inside /home/permana/services/heusc/script/<language>/ along with their running status."""
@@ -316,6 +322,7 @@ class AIToolRegistry:
             run_custom_script,
             check_script_progress,
             stop_custom_script,
+            delete_custom_script,
             list_custom_scripts,
             search_web,
             scrape_webpage,
