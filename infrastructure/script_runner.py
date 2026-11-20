@@ -9,7 +9,7 @@ from config.settings import SCRIPT_DIR, SCRIPT_LOG_DIR
 os.makedirs(SCRIPT_DIR, exist_ok=True)
 os.makedirs(SCRIPT_LOG_DIR, exist_ok=True)
 
-# Mapping ekstensi -> (nama_subfolder, perintah_runtime)
+# Mapping extension -> (language_subfolder, runtime_command)
 LANGUAGE_MAP: dict[str, tuple[str, list[str]]] = {
     ".py": ("python", ["python3", "-u"]),
     ".js": ("javascript", ["node"]),
@@ -46,19 +46,19 @@ class ScriptRunner:
         raw = script_name.strip().lstrip("/")
         safe_name = os.path.basename(raw)
 
-        # 1. Jika user/AI menyebut path relatif seperti 'python/github_waka.py'
+        # 1. Check relative path such as 'python/github_waka.py'
         direct_rel = os.path.normpath(os.path.join(SCRIPT_DIR, raw))
         if direct_rel.startswith(os.path.abspath(SCRIPT_DIR)) and os.path.isfile(direct_rel):
             rel = os.path.relpath(direct_rel, SCRIPT_DIR)
             return safe_name, direct_rel, rel
 
-        # 2. Cari langsung di subfolder bahasa sesuai ekstensinya
+        # 2. Check matching language subfolder by extension
         lang_folder = cls.get_language_folder(safe_name)
         candidate = os.path.join(SCRIPT_DIR, lang_folder, safe_name)
         if os.path.isfile(candidate):
             return safe_name, candidate, f"{lang_folder}/{safe_name}"
 
-        # 3. Scan seluruh subfolder di dalam SCRIPT_DIR
+        # 3. Scan all subfolders inside SCRIPT_DIR
         for entry in sorted(os.listdir(SCRIPT_DIR)):
             if entry.startswith("."):
                 continue
@@ -68,7 +68,7 @@ class ScriptRunner:
                 if os.path.isfile(sub_candidate):
                     return safe_name, sub_candidate, f"{entry}/{safe_name}"
 
-        # 4. Fallback ke root SCRIPT_DIR (jika ada file lama yang belum dipindahkan)
+        # 4. Fallback to SCRIPT_DIR root
         root_candidate = os.path.join(SCRIPT_DIR, safe_name)
         if os.path.isfile(root_candidate):
             return safe_name, root_candidate, safe_name
@@ -165,7 +165,6 @@ class ScriptRunner:
             with open(pid_path, "w", encoding="utf-8") as pf:
                 pf.write(str(proc.pid))
 
-            # Tunggu hingga skrip cepat selesai (maksimal wait_timeout detik)
             deadline = time.monotonic() + wait_timeout
             exit_code = proc.poll()
             while exit_code is None and time.monotonic() < deadline:
@@ -223,6 +222,28 @@ class ScriptRunner:
         if os.path.exists(pid_path):
             os.remove(pid_path)
         return f"Script '{rel_path}' (PID: {running_pid}) has been terminated successfully."
+
+    @classmethod
+    def delete_script(cls, script_name: str) -> str:
+        safe_name, script_path, rel_path = cls.resolve_script_path(script_name)
+        log_path, pid_path = cls._get_log_and_pid_paths(safe_name)
+
+        if not script_path:
+            return f"Deletion Failed: Script '{safe_name}' not found in {SCRIPT_DIR} (or its language subfolders)."
+
+        running_pid = cls._is_pid_running(pid_path)
+        if running_pid:
+            cls.stop_script(safe_name)
+
+        try:
+            os.remove(script_path)
+            if os.path.exists(log_path):
+                os.remove(log_path)
+            if os.path.exists(pid_path):
+                os.remove(pid_path)
+            return f"Script '{rel_path}' has been permanently deleted."
+        except Exception as e:
+            return f"Failed to delete '{rel_path}': {e}"
 
     @classmethod
     def list_scripts(cls) -> str:
