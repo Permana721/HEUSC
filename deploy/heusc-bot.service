@@ -1,0 +1,17 @@
+[Unit]
+Description=HEUSC Automated Discord Server Assistant
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=permana
+Group=permana
+WorkingDirectory=/home/permana/services/heusc
+EnvironmentFile=/home/permana/services/heusc/.env
+ExecStart=/home/permana/services/heusc/venv/bin/python /home/permana/services/heusc/main.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
