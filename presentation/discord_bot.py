@@ -7,13 +7,14 @@ import discord
 from discord.ext import commands, tasks
 from config.settings import OWNER_DISCORD_ID, SCRIPT_DIR, now_wib
 from infrastructure.groq_client import GroqAIClient
+from infrastructure.script_runner import SUPPORTED_EXTENSIONS, ScriptRunner
 from infrastructure.shell_executor import HeavyCommandIntercept, ShellExecutor
 from infrastructure.storage import BotSettingsRepository, TaskRepository
 from services.ai_tools import AIToolRegistry, build_system_instruction
 from services.command_router import parse_basic_command
 from services.elearning_service import ElearningService
 from services.scheduler_service import SchedulerService
-from infrastructure.script_runner import ScriptRunner, SUPPORTED_EXTENSIONS
+
 
 async def send_chunked_message(channel, text: str) -> None:
     if not text:
@@ -29,9 +30,9 @@ async def send_chunked_message(channel, text: str) -> None:
         await channel.send(text)
 
 
-async def send_terminal_output(channel, header: str, output: str, tail_lines: int = 5) -> None:
+async def send_terminal_output(channel, header: str, output: str, tail_lines: int = 15) -> None:
     clean = output.replace("```", "'''").strip()
-    lines = [line.strip() for line in clean.splitlines() if line.strip()]
+    lines = [line.rstrip() for line in clean.splitlines() if line.strip()]
     display_lines = lines[-tail_lines:] if len(lines) > tail_lines else lines
 
     final_text = "\n".join(display_lines)
@@ -151,7 +152,7 @@ def create_discord_bot(elearning_service: ElearningService) -> commands.Bot:
         if message.author == bot.user:
             return
 
-        # Ignore all guild/server messages completely; strictly DM-only for Owner
+        # Strictly DM-only for the Owner
         if not isinstance(message.channel, discord.DMChannel):
             return
 
@@ -173,6 +174,7 @@ def create_discord_bot(elearning_service: ElearningService) -> commands.Bot:
             .strip()
         )
         intercepted_cmd = None
+        reply_text: str | None = None
 
         async with message.channel.typing():
             try:
@@ -191,15 +193,40 @@ def create_discord_bot(elearning_service: ElearningService) -> commands.Bot:
                         os.chmod(dest_path, 0o755)
                         print(f"[ATTACHMENT] Saved uploaded script to {dest_path}", flush=True)
 
-                        user_instruction = prompt or f"Save this script ({rel_path}) to the script directory."
-                        full_prompt = (
-                            f"Current Server Time (Asia/Jakarta WIB): {now_wib().strftime('%Y-%m-%d %H:%M (%A)')}\n"
-                            f"System Note: The user attached a script file which has been automatically organized and saved to "
-                            f"'{dest_path}' (target_script='{rel_path}').\n"
-                            f"User (<@{OWNER_DISCORD_ID}>) Instruction: {user_instruction}"
+                        save_only_phrases = (
+                            "",
+                            "save",
+                            "save script",
+                            "add",
+                            "add script",
+                            "add to directory",
+                            "add that script to directory",
+                            "simpan",
+                            "simpan script",
                         )
+                        if prompt.lower().rstrip(".!") in save_only_phrases:
+                            reply_text = (
+                                f"The script **`{safe_filename}`** has been saved and categorized into:\n"
+                                f"`{dest_path}` (`{rel_path}`)"
+                            )
+                            recent_chat_history.append({"role": "user", "content": f"[Uploaded {rel_path}] {prompt or 'Save script'}"})
+                            recent_chat_history.append({"role": "assistant", "content": reply_text})
+                        else:
+                            full_prompt = (
+                                f"Current Server Time (Asia/Jakarta WIB): {now_wib().strftime('%Y-%m-%d %H:%M (%A)')}\n"
+                                f"System Note: The user attached a script file which has ALREADY been automatically "
+                                f"categorized by programming language and saved to '{dest_path}' (target_script='{rel_path}'). "
+                                f"Now fulfill any additional instruction from the user (such as running or scheduling it).\n"
+                                f"User (<@{OWNER_DISCORD_ID}>) Instruction: {prompt}"
+                            )
+                            history_snapshot = list(recent_chat_history)
+                            reply_text = await ai_client.generate_text(full_prompt, temp=0.2, history=history_snapshot)
+                            recent_chat_history.append({"role": "user", "content": f"[Uploaded {rel_path}] {prompt}"})
+                            if reply_text:
+                                recent_chat_history.append({"role": "assistant", "content": reply_text})
                     else:
-                        reply_text = "Unsupported file format. Please attach an image or a valid script file (.py, .sh, .js, .mjs)."
+                        supported_str = ", ".join(SUPPORTED_EXTENSIONS)
+                        reply_text = f"Unsupported file format. Please attach an image or a supported script file ({supported_str})."
                 else:
                     if not prompt:
                         return
