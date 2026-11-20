@@ -165,7 +165,7 @@ def request_wakapi_urls(urls):
                 req = urllib.request.Request(url, headers={
                     "Authorization": auth_header,
                     "Accept": "application/json",
-                    "User-Agent": "Amadeus-Wakapi-Updater"
+                    "User-Agent": "Heusc-Wakapi-Updater"
                 })
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     yield json.loads(resp.read().decode("utf-8"))
@@ -274,7 +274,7 @@ def sync_github_readme(new_block):
     headers = {
         "Authorization": f"Bearer {GITHUB_TOKEN}",
         "Accept": "application/vnd.github+json",
-        "User-Agent": "Amadeus-Wakapi-Updater"
+        "User-Agent": "Heusc-Wakapi-Updater"
     }
 
     req = urllib.request.Request(api_endpoint, headers=headers)
@@ -295,7 +295,7 @@ def sync_github_readme(new_block):
         return False, "No changes were detected in the WakaTime statistics. No commit or push will be made to the GitHub repository."
 
     payload = {
-        "message": "chore: update Wakapi coding stats from Amadeus",
+        "message": "chore: update Wakapi coding stats from HEUSC",
         "content": base64.b64encode(updated_content.encode("utf-8")).decode("utf-8"),
         "sha": sha
     }
