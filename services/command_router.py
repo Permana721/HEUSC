@@ -4,6 +4,7 @@ import re
 import shlex
 from dataclasses import dataclass
 from typing import Optional
+from infrastructure.script_runner import SUPPORTED_EXTENSIONS
 
 
 @dataclass
@@ -65,6 +66,11 @@ def parse_basic_command(user_prompt: str) -> Optional[BasicCommandAction]:
     """Map standard administrative instructions to deterministic Debian commands."""
     text = (user_prompt or "").strip()
     if not text:
+        return None
+
+    # Bypass deterministic apt/systemctl routing when the prompt targets custom script files
+    lower = text.lower()
+    if re.search(r"\bscripts?\b", lower) or any(lower.endswith(ext) or f"{ext} " in lower for ext in SUPPORTED_EXTENSIONS):
         return None
 
     if UPDATE_SYSTEM_PATTERN.match(text):
